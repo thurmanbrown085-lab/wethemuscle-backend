@@ -206,46 +206,31 @@ async function exportIso20022(){
 </script>
 <script>
 async function rowIsoXml(r){
-  const key = localStorage.getItem("wtm_api_key") || document.querySelector("input[type=password],input[id*=key i]")?.value || "";
-  const acct = prompt("Beneficiary Account Number for " + r.ref + ":", "") || "";
-  const rtn = prompt("ABA Routing Number:", "") || "";
-  const res = await fetch("/api/iso20022/map", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-api-key": key },
-    body: JSON.stringify({
-      msgId: r.ref || ("WTM-" + Date.now()),
-      amount: Math.abs(parseFloat(String(r.net || r.gross).replace(/[^0-9.-]/g,"")) || 0),
-      beneficiaryName: r.party || "WE THE MUSCLE LLC",
-      beneficiaryAcct: acct,
-      routingNumber: rtn,
-      remittanceInfo: [r.ref, r.po, r.type, r.terms].filter(Boolean).join(" | ")
-    })
-  });
-  if (!res.ok) return alert("XML Export Error: " + await res.text());
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([await res.text()], { type: "application/xml" }));
-  a.download = (r.ref || "WTM") + "-pain001.xml";
-  a.click();
+  const k=localStorage.getItem("wtm_api_key")||document.querySelector("input[type=password],input[id*=key i]")?.value||"";
+  const a=prompt("Beneficiary Account Number for "+r.ref+":","")||"";
+  const n=prompt("ABA Routing Number:","")||"";
+  const res=await fetch("/api/iso20022/map",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":k},body:JSON.stringify({msgId:r.ref||"WTM-"+Date.now(),amount:Math.abs(parseFloat(String(r.net||r.gross).replace(/[^0-9.-]/g,""))||0),beneficiaryName:r.party||"WE THE MUSCLE LLC",beneficiaryAcct:a,routingNumber:n,remittanceInfo:[r.ref,r.po,r.type,r.terms].filter(Boolean).join(" | ")})});
+  if(!res.ok)return alert("XML Error: "+await res.text());
+  const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([await res.text()],{type:"application/xml"}));l.download=(r.ref||"WTM")+"-pain001.xml";l.click();
 }
 function rowPdfReceipt(r){
-  const w = window.open("", "_blank", "width=760,height=900");
-  if (!w) return alert("Allow pop-ups to open the printable PDF statement.");
-  w.document.write(`<!doctype html><html><head><title>Statement - ${r.ref}</title><style>body{font-family:Arial,sans-serif;padding:36px;color:#111}h1{margin:0 0 4px;font-size:20px}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{border:1px solid #ccc;padding:10px;text-align:left}.box{background:#f8fafc;border:1px solid #cbd5e1;padding:14px;border-radius:6px;margin-top:16px}@media print{button{display:none}}</style></head><body><h1>WE THE MUSCLE LLC</h1><div>905 S. Dort Hwy, Flint, MI 48503 &bull; UEI: UGMW7S29UD4 &bull; CAGE: 216U8</div><hr><div class="box"><strong>OFFICIAL SETTLEMENT &amp; FACTORING RECEIPT</strong><br>Issued: ${new Date().toLocaleString()}</div><table><tr><th>Timestamp</th><td>${r.time}</td></tr><tr><th>Category</th><td>${r.type}</td></tr><tr><th>Reference / Invoice</th><td>${r.ref}</td></tr><tr><th>PO Number</th><td>${r.po}</td></tr><tr><th>Counterparty / Debtor</th><td>${r.party}</td></tr><tr><th>Terms</th><td>${r.terms}</td></tr><tr><th>Gross Amount</th><td>${r.gross}</td></tr><tr><th>Total Fees</th><td>${r.fees}</td></tr><tr><th>Net Capital</th><td><strong>${r.net}</strong></td></tr></table><p style="margin-top:24px;font-size:12px;color:#555">Verified via WTM Unified Cloud Ledger (PostgreSQL OLTP).</p><button onclick="window.print()" style="margin-top:16px;padding:10px 18px;background:#0f172a;color:#fff;border:none;border-radius:6px;cursor:pointer;">Print / Save as PDF</button></body></html>`);
-  w.document.close();
-  setTimeout(() => w.print(), 300);
+  const w=window.open("","_blank","width=760,height=900");
+  if(!w)return alert("Allow pop-ups to open printable PDF statement.");
+  w.document.write('<!doctype html><html><head><title>Statement - '+r.ref+'</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{border:1px solid #ccc;padding:9px;text-align:left}.box{background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:6px;margin-top:14px}@media print{button{display:none}}</style></head><body><h2>WE THE MUSCLE LLC</h2><div>905 S. Dort Hwy, Flint, MI 48503 &bull; UEI: UGMW7S29UD4 &bull; CAGE: 216U8</div><hr><div class="box"><strong>OFFICIAL SETTLEMENT &amp; FACTORING RECEIPT</strong><br>Issued: '+new Date().toLocaleString()+'</div><table><tr><th>Timestamp</th><td>'+r.time+'</td></tr><tr><th>Category</th><td>'+r.type+'</td></tr><tr><th>Reference / Invoice</th><td>'+r.ref+'</td></tr><tr><th>PO Number</th><td>'+r.po+'</td></tr><tr><th>Counterparty</th><td>'+r.party+'</td></tr><tr><th>Terms</th><td>'+r.terms+'</td></tr><tr><th>Gross Amount</th><td>'+r.gross+'</td></tr><tr><th>Total Fees</th><td>'+r.fees+'</td></tr><tr><th>Net Capital</th><td><strong>'+r.net+'</strong></td></tr></table><button onclick="window.print()" style="margin-top:16px;padding:10px 18px;background:#0f172a;color:#fff;border:none;border-radius:6px;cursor:pointer;">Print / Save as PDF</button></body></html>');
+  w.document.close();setTimeout(()=>w.print(),300);
 }
-new MutationObserver(() => {
-  document.querySelectorAll("table tbody tr").forEach(tr => {
-    const tds = tr.querySelectorAll("td");
-    if (tds.length < 9 || tr.dataset.wtmAct) return;
-    tr.dataset.wtmAct = "1";
-    const r = { time: tds[0].innerText.trim(), type: tds[1].innerText.trim(), ref: tds[2].innerText.trim(), po: tds[3].innerText.trim(), party: tds[4].innerText.trim(), terms: tds[5].innerText.trim(), gross: tds[6].innerText.trim(), fees: tds[7].innerText.trim(), net: tds[8].innerText.trim() };
-    const td = document.createElement("td");
-    const b1 = document.createElement("button"); b1.textContent = "XML"; b1.type = "button"; b1.style.cssText = "margin-right:4px;padding:3px 7px;background:#0f766e;color:#fff;border:none;border-radius:4px;font-size:11px;cursor:pointer;"; b1.onclick = () => rowIsoXml(r);
-    const b2 = document.createElement("button"); b2.textContent = "PDF"; b2.type = "button"; b2.style.cssText = "padding:3px 7px;background:#1e293b;color:#fff;border:none;border-radius:4px;font-size:11px;cursor:pointer;"; b2.onclick = () => rowPdfReceipt(r);
-    td.append(b1, b2); tr.appendChild(td);
+new MutationObserver(()=>{
+  document.querySelectorAll("table tbody tr").forEach(tr=>{
+    const tds=tr.querySelectorAll("td");
+    if(tds.length<9||tr.dataset.wtmAct)return;
+    tr.dataset.wtmAct="1";
+    const r={time:tds[0].innerText.trim(),type:tds[1].innerText.trim(),ref:tds[2].innerText.trim(),po:tds[3].innerText.trim(),party:tds[4].innerText.trim(),terms:tds[5].innerText.trim(),gross:tds[6].innerText.trim(),fees:tds[7].innerText.trim(),net:tds[8].innerText.trim()};
+    const td=document.createElement("td");
+    const b1=document.createElement("button");b1.textContent="XML";b1.type="button";b1.style.cssText="margin-right:4px;padding:3px 7px;background:#0f766e;color:#fff;border:none;border-radius:4px;font-size:11px;cursor:pointer;";b1.onclick=()=>rowIsoXml(r);
+    const b2=document.createElement("button");b2.textContent="PDF";b2.type="button";b2.style.cssText="padding:3px 7px;background:#1e293b;color:#fff;border:none;border-radius:4px;font-size:11px;cursor:pointer;";b2.onclick=()=>rowPdfReceipt(r);
+    td.append(b1,b2);tr.appendChild(td);
   });
-}).observe(document.body, { childList: true, subtree: true });
+}).observe(document.body,{childList:true,subtree:true});
 </script>
 </body>
 </html>
