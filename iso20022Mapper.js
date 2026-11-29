@@ -1,9 +1,22 @@
 const esc = s => String(s || '').replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 
-function buildPain001({ msgId, amount, beneficiaryName, beneficiaryAcct, routingNumber, remittanceInfo }) {
-  const id = esc(msgId || 'WTM-' + Date.now());
-  const amt = (Math.abs(Number(amount)) || 0).toFixed(2);
-  const ustrd = esc(String(remittanceInfo || '').slice(0, 140));
+function validatePain001Xsd({ msgId, amount, beneficiaryName, beneficiaryAcct, routingNumber, remittanceInfo }) {
+  const errors = [];
+  if (!msgId || String(msgId).length > 35) errors.push('MsgId required (max 35 chars)');
+  if (!(Number(amount) > 0)) errors.push('InstdAmt must be > 0.00');
+  if (!beneficiaryName || String(beneficiaryName).length > 140) errors.push('Cdtr Nm required (max 140 chars)');
+  if (!/^[0-9A-Za-z-]{4,34}$/.test(String(beneficiaryAcct || ''))) errors.push('CdtrAcct Id invalid (4-34 alphanumeric)');
+  if (!/^\d{9}$/.test(String(routingNumber || ''))) errors.push('CdtrAgt MmbId must be 9-digit ABA routing');
+  if (String(remittanceInfo || '').length > 140) errors.push('RmtInf Ustrd exceeds 140 chars');
+  return { valid: errors.length === 0, errors };
+}
+
+function buildPain001(p) {
+  const chk = validatePain001Xsd(p);
+  if (!chk.valid) throw new Error('Bank XSD Validation Failed: ' + chk.errors.join('; '));
+  const id = esc(p.msgId);
+  const amt = Number(p.amount).toFixed(2);
+  const ustrd = esc(String(p.remittanceInfo || '').slice(0, 140));
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.001.001.09">
   <CstmrCdtTrfInitn>
@@ -14,9 +27,9 @@ function buildPain001({ msgId, amount, beneficiaryName, beneficiaryAcct, routing
       <CdtTrfTxInf>
         <PmtId><EndToEndId>${id}</EndToEndId></PmtId>
         <Amt><InstdAmt Ccy="USD">${amt}</InstdAmt></Amt>
-        <CdtrAgt><FinInstnId><ClrSysMmbId><MmbId>${esc(routingNumber)}</MmbId></ClrSysMmbId></FinInstnId></CdtrAgt>
-        <Cdtr><Nm>${esc(beneficiaryName)}</Nm></Cdtr>
-        <CdtrAcct><Id><Othr><Id>${esc(beneficiaryAcct)}</Id></Othr></Id></CdtrAcct>
+        <CdtrAgt><FinInstnId><ClrSysMmbId><MmbId>${esc(p.routingNumber)}</MmbId></ClrSysMmbId></FinInstnId></CdtrAgt>
+        <Cdtr><Nm>${esc(p.beneficiaryName)}</Nm></Cdtr>
+        <CdtrAcct><Id><Othr><Id>${esc(p.beneficiaryAcct)}</Id></Othr></Id></CdtrAcct>
         <RmtInf><Ustrd>${ustrd}</Ustrd></RmtInf>
       </CdtTrfTxInf>
     </PmtInf>
@@ -24,4 +37,19 @@ function buildPain001({ msgId, amount, beneficiaryName, beneficiaryAcct, routing
 </Document>`;
 }
 
-module.exports = { buildPain001 };
+function parsePain002Status(xml) {
+  const s = String(xml || '');
+  const tag = (t, src = s) => (src.match(new RegExp(`<(?:[\\w-]+:)?${t}[^>]*>([^<]+)</(?:[\\w-]+:)?${t}>`, 'i')) || [])[1]?.trim() || null;
+  const grpSts = tag('GrpSts');
+  const orgnlMsgId = tag('OrgnlMsgId');
+  const txs = [...s.matchAll(/<(?:[\w-]+:)?TxInfAndSts>([\s\S]*?)<\/(?:[\w-]+:)?TxInfAndSts>/gi)].map(m => ({
+    endToEndId: tag('OrgnlEndToEndId', m[1]),
+    txSts: tag('TxSts', m[1]),
+    reasonCode: tag('Cd', m[1]) || tag('Prtry', m[1]),
+    reasonText: tag('AddtlInf', m[1])
+  }));
+  const primaryStatus = (txs[0] && txs[0].txSts) || grpSts || 'UNKNOWN';
+  return { orgnlMsgId, grpSts, txSts: txs.map(t => t.txSts).filter(Boolean), primaryStatus, transactions: txs };
+}
+
+module.exports = { buildPain001, validatePain001Xsd, parsePain002Status };
