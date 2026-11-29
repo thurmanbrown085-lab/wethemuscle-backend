@@ -80,7 +80,7 @@
   <div style="margin-bottom:14px;">
     <input id="wtmKeyInput" type="password" placeholder="Enter WTM_API_KEY to unlock live cloud sync" style="padding:8px;width:280px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#fff;" />
     <button onclick="saveWtmKey()" style="padding:8px 14px;border-radius:6px;background:#2563eb;color:#fff;border:none;cursor:pointer;">Unlock Sync</button>
-    <button onclick="loadCloudLedger()" style="padding:8px 14px;border-radius:6px;background:#059669;color:#fff;border:none;cursor:pointer;">Refresh Ledger</button>
+    <button onclick="loadCloudLedger()" style="padding:8px 14px;border-radius:6px;background:#059669;color:#fff;border:none;cursor:pointer;">Refresh Ledger</button><button type="button" onclick="exportIso20022()" style="margin-left:8px;padding:8px 14px;background:#0f766e;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Export ISO 20022 XML</button>
     <button onclick="downloadCsv()" style="padding:8px 14px;border-radius:6px;background:#d97706;color:#fff;border:none;cursor:pointer;">⬇ Download CSV</button>
     <input id="scanSkuInput" type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadSkuPhoto(this)" /><button onclick="document.getElementById('scanSkuInput').click()" style="padding:8px 14px;border-radius:6px;background:#7c3aed;color:#fff;border:none;cursor:pointer;">📷 Scan SKU / OCR</button>
   </div>
@@ -181,5 +181,28 @@ function downloadCsv() { window.location.href = "/api/export-csv?key=" + encodeU
 window.addEventListener("DOMContentLoaded", () => { const saved = localStorage.getItem("wtm_api_key"); if (saved) { document.getElementById("wtmKeyInput").value = saved; loadCloudLedger(); } });
 </script>
 
+<script>
+async function exportIso20022(){
+  const key = localStorage.getItem("wtm_api_key") || document.querySelector("input[type=password],input[id*=key i]")?.value || "";
+  const msgId = prompt("ISO 20022 Message / Invoice ID:", "WTM-ISO-" + Date.now());
+  if (!msgId) return;
+  const amount = prompt("Settlement Amount (USD):", "1250.00") || "0";
+  const beneficiaryName = prompt("Beneficiary Name:", "WE THE MUSCLE LLC") || "WE THE MUSCLE LLC";
+  const beneficiaryAcct = prompt("Beneficiary Account Number:", "") || "";
+  const routingNumber = prompt("ABA Routing Number:", "") || "";
+  const remittanceInfo = prompt("Unstructured Remittance Info (max 140 chars):", msgId + " FACTORING SETTLEMENT") || "";
+  const res = await fetch("/api/iso20022/map", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": key },
+    body: JSON.stringify({ msgId, amount, beneficiaryName, beneficiaryAcct, routingNumber, remittanceInfo })
+  });
+  if (!res.ok) return alert("ISO 20022 Export Failed: " + await res.text());
+  const xml = await res.text();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
+  a.download = msgId + "-pain001.xml";
+  a.click();
+}
+</script>
 </body>
 </html>
