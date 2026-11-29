@@ -133,7 +133,33 @@
   </div>
   <div style="margin-top:18px;overflow-x:auto;">
     <h3>📊 Live Verified Cloud Ledger</h3>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;text-align:left;">
+    <div id="wtm-kpi-bar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0;padding:12px;background:#0f172a;color:#f8fafc;border-radius:8px;border:1px solid #334155;">
+  <div><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;">Gross Volume</div><div id="kpi-gross" style="font-size:18px;font-weight:700;">$0.00</div></div>
+  <div><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;">Total Fees</div><div id="kpi-fees" style="font-size:18px;font-weight:700;color:#fbbf24;">$0.00</div></div>
+  <div><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;">Net Capital</div><div id="kpi-net" style="font-size:18px;font-weight:700;color:#34d399;">$0.00</div></div>
+  <div><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;">Negative / Recoupment</div><div id="kpi-neg" style="font-size:18px;font-weight:700;color:#f87171;">$0.00</div></div>
+</div>
+<script>
+function updateWtmKpis(){
+  let g=0,f=0,n=0,neg=0;
+  document.querySelectorAll("table tbody tr").forEach(tr=>{
+    const tds=tr.querySelectorAll("td");
+    if(tds.length<9)return;
+    const gv=parseFloat(tds[6].innerText.replace(/[^0-9.-]/g,""))||0;
+    const fv=parseFloat(tds[7].innerText.replace(/[^0-9.-]/g,""))||0;
+    const nv=parseFloat(tds[8].innerText.replace(/[^0-9.-]/g,""))||0;
+    g+=gv;f+=fv;n+=nv;if(gv<0)neg+=gv;
+  });
+  const fmt=v=>(v<0?"-$":"$")+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  document.getElementById("kpi-gross").textContent=fmt(g);
+  document.getElementById("kpi-fees").textContent=fmt(f);
+  document.getElementById("kpi-net").textContent=fmt(n);
+  document.getElementById("kpi-neg").textContent=fmt(neg);
+}
+new MutationObserver(updateWtmKpis).observe(document.body,{childList:true,subtree:true});
+setTimeout(updateWtmKpis,500);
+</script>
+<table style="width:100%;border-collapse:collapse;font-size:13px;text-align:left;">
       <thead><tr style="border-bottom:1px solid #475569;"><th>Time</th><th>Type</th><th>Ref / PO</th><th>Client / Project</th><th>Terms</th><th>Gross</th><th>Fees</th><th>Net Capital</th></tr></thead>
       <tbody id="ledgerRows"><tr><td colspan="8">Enter your wtm_... key above and click Refresh Ledger...</td></tr></tbody>
     </table>
