@@ -25,13 +25,41 @@ function buildPain001(p) {
       <PmtInfId>${id}-PMT</PmtInfId><PmtMtd>TRF</PmtMtd>
       <Dbtr><Nm>WE THE MUSCLE LLC</Nm></Dbtr>
       <CdtTrfTxInf>
-        <PmtId><EndToEndId>${id}</EndToEndId></PmtId>
-        <Amt><InstdAmt Ccy="USD">${amt}</InstdAmt></Amt>
-        <CdtrAgt><FinInstnId><ClrSysMmbId><MmbId>${esc(p.routingNumber)}</MmbId></ClrSysMmbId></FinInstnId></CdtrAgt>
-        <Cdtr><Nm>${esc(p.beneficiaryName)}</Nm></Cdtr>
-        <CdtrAcct><Id><Othr><Id>${esc(p.beneficiaryAcct)}</Id></Othr></Id></CdtrAcct>
-        <RmtInf><Ustrd>${ustrd}</Ustrd></RmtInf>
-      </CdtTrfTxInf>
+  <PmtId>
+    <InstrId>${esc(p.instrId || ("SPLIT-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-001-LEG1"))}</InstrId>
+    <EndToEndId>${esc(p.endToEndId || p.msgId || ("INV-" + Date.now() + "-NET"))}</EndToEndId>
+  </PmtId>
+  <PmtTpInf>
+    <SvcLvl>
+      <Cd>${esc(p.sameDay ? "SDVA" : (p.svcLvl || "NURG"))}</Cd>
+    </SvcLvl>
+    <LclInstrm>
+      <Cd>${esc(p.lclInstrm || "CCD")}</Cd>
+    </LclInstrm>
+  </PmtTpInf>
+  <Amt>
+    <InstdAmt Ccy="USD">${Number(p.amount || 0).toFixed(2)}</InstdAmt>
+  </Amt>
+  <Cdtr>
+    <Nm>${esc(p.beneficiaryName || "BENEFICIARY")}</Nm>
+  </Cdtr>
+  <CdtrAcct>
+    <Id><Othr><Id>${esc(p.beneficiaryAcct || "0000000000")}</Id></Othr></Id>
+  </CdtrAcct>
+  <RmtInf>
+    <Strd>
+      <RfrdDocInf>
+        <Tp><CdOrPrtry><Cd>CINV</Cd></CdOrPrtry></Tp>
+        <Nb>${esc(p.invoiceNumber || p.msgId || "INV-001")}</Nb>
+      </RfrdDocInf>
+      <RfrdDocAmt>
+        <DuePyblAmt Ccy="USD">${Number(p.grossAmount ?? p.amount ?? 0).toFixed(2)}</DuePyblAmt>
+        <DscntApldAmt Ccy="USD">${Number(p.discountAmount ?? 0).toFixed(2)}</DscntApldAmt>
+        <RmtdAmt Ccy="USD">${Number(p.amount || 0).toFixed(2)}</RmtdAmt>
+      </RfrdDocAmt>
+    </Strd>
+  </RmtInf>
+</CdtTrfTxInf>
     </PmtInf>
   </CstmrCdtTrfInitn>
 </Document>`;
