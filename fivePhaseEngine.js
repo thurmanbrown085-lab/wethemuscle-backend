@@ -1,3 +1,4 @@
+const { syncAllSystemsOnTransmission } = require("./systemSync");
 const crypto = require("crypto");
 const { archiveApprovedBundle } = require("./cloudVault");
 
@@ -105,7 +106,8 @@ async function executeFivePhase(b = {}) {
     pain001Xml: ""
   });
 
-  return { success: true, idempotencyKey, erpVoucherId, coupaInvoiceId, poNumber, creditNoteIds, calc, stripePayout, notice, vault };
+  const systemSync = await syncAllSystemsOnTransmission({ ledgerId: "5P-" + idempotencyKey.slice(0, 12), reference: coupaInvoiceId, poNumber, erpVoucherId, party: b.party || "CORPORATE_BUYER", category: "FIVE_PHASE_SETTLEMENT", terms: b.paymentTerms || "INSTANT", grossAmount: calc.netPrincipal, totalFees: calc.fees.totalFees, netAmount: calc.exactBankDeposit, status: stripePayout.id ? "SETTLED_PAYOUT_SENT" : "APPROVED_LOCKED", metadata: { creditNoteIds, glEntries: calc.glEntries, stripePayout } });
+  return { success: true, idempotencyKey, erpVoucherId, coupaInvoiceId, poNumber, creditNoteIds, calc, stripePayout, notice, vault, systemSync };
 }
 
 module.exports = { calculateNetAndFees, executeFivePhase };

@@ -1,3 +1,4 @@
+const { syncAllSystemsOnTransmission } = require("./systemSync");
 const crypto = require("crypto");
 const { archiveApprovedBundle } = require("./cloudVault");
 
@@ -63,7 +64,8 @@ async function ingestStpTransaction(payload = {}) {
   }
 
   const vault = await archiveApprovedBundle({ reference: txId, category: "STP_" + channel, party: items[0].vendor_id, amount: netDisbursed, payload: receiptDoc, pdfMeta: { imad, omad, sha256Hash, channel }, pain001Xml: "" });
-  return { status: "PROCESSED", tx_id: txId, imad, omad, sha256_hash: sha256Hash, financial_summary: receiptDoc.financial_summary, double_entry_ledger_lines: ledgerLines, vault };
+  const systemSync = await syncAllSystemsOnTransmission({ ledgerId: txId, reference: txId, poNumber: payload.po_number || payload.poNumber || "STP-AUTO", erpVoucherId: payload.event_id || txId, party: items[0].vendor_id, category: "STP_" + channel, terms: "INSTANT", grossAmount: gross, totalFees: roundMoney(gross - netDisbursed), netAmount: netDisbursed, status: "STP_SETTLED", metadata: { imad, omad, sha256Hash, channel } });
+  return { status: "PROCESSED", tx_id: txId, imad, omad, sha256_hash: sha256Hash, financial_summary: receiptDoc.financial_summary, double_entry_ledger_lines: ledgerLines, vault, systemSync };
 }
 
 module.exports = { verifyHmacIfPresent, ingestStpTransaction };
