@@ -89,4 +89,12 @@ function generateSamplePain002(origMsgId, origPmtInfId, status = "ACCP") {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.002.001.10"><CstmrPmtStsRpt><GrpHdr><MsgId>' + id + '</MsgId><CreDtTm>' + ts + '</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>' + esc(origMsgId) + '</OrgnlMsgId><OrgnlMsgNmId>pain.001.001.09</OrgnlMsgNmId><GrpSts>' + esc(status) + '</GrpSts></OrgnlGrpInfAndSts><OrgnlPmtInfAndSts><OrgnlPmtInfId>' + esc(origPmtInfId || origMsgId + "-PMT") + '</OrgnlPmtInfId></OrgnlPmtInfAndSts></CstmrPmtStsRpt></Document>';
 }
 
-module.exports = { generateSamplePain002, buildPain001, validatePain001Xsd, parsePain002Status };
+
+function buildPain008(p = {}) {
+  const id = esc(p.msgId || ("DD-" + Date.now()));
+  const dt = esc(p.collectionDate || new Date().toISOString().slice(0, 10));
+  const amt = Number(p.amount || 0).toFixed(2);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.008.001.08"><CstmrDrctDbtInitn><GrpHdr><MsgId>' + id + '</MsgId><CreDtTm>' + new Date().toISOString() + '</CreDtTm><NbOfTxs>1</NbOfTxs></GrpHdr><PmtInf><PmtInfId>' + id + '-DD</PmtInfId><PmtMtd>DD</PmtMtd><ReqdColltnDt>' + dt + '</ReqdColltnDt><Cdtr><Nm>WE THE MUSCLE LLC</Nm></Cdtr><CdtrAcct><Id><Othr><Id>' + esc(p.creditorAcct || process.env.WTM_DEBTOR_ACCT || "0000000000") + '</Id></Othr></Id></CdtrAcct><CdtrAgt><FinInstnId><ClrSysMmbId><MmbId>' + esc(p.creditorRouting || process.env.WTM_DEBTOR_ABA || "072403473") + '</MmbId></ClrSysMmbId></FinInstnId></CdtrAgt><DrctDbtTxInf><PmtId><EndToEndId>' + id + '</EndToEndId></PmtId><InstdAmt Ccy="USD">' + amt + '</InstdAmt><DrctDbtTx><MndtRltdInf><MndtId>' + esc(p.mandateId || "MNDT-WTM-001") + '</MndtId><DtOfSgntr>' + esc(p.mandateDate || dt) + '</DtOfSgntr></MndtRltdInf></DrctDbtTx><DbtrAgt><FinInstnId><ClrSysMmbId><MmbId>' + esc(p.routingNumber || "072000326") + '</MmbId></ClrSysMmbId></FinInstnId></DbtrAgt><Dbtr><Nm>' + esc(p.debtorName || "DEBTOR") + '</Nm></Dbtr><DbtrAcct><Id><Othr><Id>' + esc(p.debtorAcct || "0000000000") + '</Id></Othr></Id></DbtrAcct><RmtInf><Ustrd>' + esc(p.remittanceInfo || "DIRECT DEBIT RECOUPMENT") + '</Ustrd></RmtInf></DrctDbtTxInf></PmtInf></CstmrDrctDbtInitn></Document>';
+}
+
+module.exports = { buildPain008, generateSamplePain002, buildPain001, validatePain001Xsd, parsePain002Status };
