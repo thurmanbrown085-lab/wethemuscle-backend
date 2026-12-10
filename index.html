@@ -275,12 +275,12 @@ async function run5Phase(){
   const k=(document.getElementById("apiKeyInput")||document.querySelector("input[type=password]")||{}).value||localStorage.getItem("wtm_api_key")||"";
   const body={erpVoucherId:p5Erp.value,coupaInvoiceId:p5Inv.value,poNumber:p5Po.value,creditNoteIds:p5Cn.value?p5Cn.value.split(",").map(x=>x.trim()):[],faceValue:Number(p5Face.value||0),positiveCharges:Number(p5Pos.value||0),creditNoteAmount:Number(p5Neg.value||0),autoStripeFee:p5AutoStripe.checked,stripeProcessingFee:Number(p5Fee.value||0),treasuryBankFee:Number(p5BankFee.value||0),paymentTerms:p5Terms.value,useInstantPayout:p5Instant.checked,adminApproved:true,adminUser:"Thurman Brown",executeStripePayout:p5Live.checked};
   const r=await fetch("/api/pipeline/execute",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":k},body:JSON.stringify(body)});
-  const j=await r.json();p5Out.textContent=JSON.stringify(j,null,2);if(j.coupaInvoiceId)p5OmadRef.value=j.coupaInvoiceId;if(typeof loadLedger==="function")loadLedger();
+  const j=await r.json();p5Out.textContent=JSON.stringify(j,null,2);if(j.coupaInvoiceId)p5OmadRef.value=j.coupaInvoiceId;if(typeof loadLedger==="function")loadLedger();if(typeof loadLedger==="function")loadLedger();
 }
 async function attachOmad5(){
   const k=(document.getElementById("apiKeyInput")||document.querySelector("input[type=password]")||{}).value||localStorage.getItem("wtm_api_key")||"";
   const r=await fetch("/api/pipeline/attach-omad",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":k},body:JSON.stringify({reference:p5OmadRef.value,omadTrace:p5OmadVal.value})});
-  p5Out.textContent=JSON.stringify(await r.json(),null,2);if(typeof loadLedger==="function")loadLedger();
+  p5Out.textContent=JSON.stringify(await r.json(),null,2);if(typeof loadLedger==="function")loadLedger();if(typeof loadLedger==="function")loadLedger();
 }
 </script>
 </body></html>');
