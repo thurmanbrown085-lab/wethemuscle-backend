@@ -24,6 +24,8 @@ function buildPain001(p) {
     <PmtInf>
       <PmtInfId>${id}-PMT</PmtInfId><PmtMtd>TRF</PmtMtd>
       <Dbtr><Nm>WE THE MUSCLE LLC</Nm></Dbtr>
+      <DbtrAcct><Id><Othr><Id>${esc(p.debtorAcct || process.env.WTM_DEBTOR_ACCT || "0000000000")}</Id></Othr></Id></DbtrAcct>
+      <DbtrAgt><FinInstnId><ClrSysMmbId><MmbId>${esc(p.debtorRouting || process.env.WTM_DEBTOR_ABA || "072403473")}</MmbId></ClrSysMmbId></FinInstnId></DbtrAgt>
       <CdtTrfTxInf>
   <PmtId>
     <InstrId>${esc(p.instrId || ("SPLIT-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-001-LEG1"))}</InstrId>
@@ -80,4 +82,11 @@ function parsePain002Status(xml) {
   return { orgnlMsgId, grpSts, txSts: txs.map(t => t.txSts).filter(Boolean), primaryStatus, transactions: txs };
 }
 
-module.exports = { buildPain001, validatePain001Xsd, parsePain002Status };
+
+function generateSamplePain002(origMsgId, origPmtInfId, status = "ACCP") {
+  const id = "BANK-ACK-" + Math.random().toString(16).slice(2, 10).toUpperCase();
+  const ts = new Date().toISOString();
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.002.001.10"><CstmrPmtStsRpt><GrpHdr><MsgId>' + id + '</MsgId><CreDtTm>' + ts + '</CreDtTm></GrpHdr><OrgnlGrpInfAndSts><OrgnlMsgId>' + esc(origMsgId) + '</OrgnlMsgId><OrgnlMsgNmId>pain.001.001.09</OrgnlMsgNmId><GrpSts>' + esc(status) + '</GrpSts></OrgnlGrpInfAndSts><OrgnlPmtInfAndSts><OrgnlPmtInfId>' + esc(origPmtInfId || origMsgId + "-PMT") + '</OrgnlPmtInfId></OrgnlPmtInfAndSts></CstmrPmtStsRpt></Document>';
+}
+
+module.exports = { generateSamplePain002, buildPain001, validatePain001Xsd, parsePain002Status };
