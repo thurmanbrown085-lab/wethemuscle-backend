@@ -258,6 +258,7 @@ function rowPdfReceipt(r){
     <select id="p5Terms" style="padding:8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#fff"><option value="INSTANT">Instant / Due Upon Receipt</option><option value="NET15">Net 15</option><option value="NET30">Net 30</option><option value="NET60">Net 60</option><option value="NET90">Net 90</option></select>
   </div>
   <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+    <label><input id="p5AutoStripe" type="checkbox" checked> Stripe Rate (2.9%+$0.30)</label>
     <label><input id="p5Instant" type="checkbox" checked> Instant Payout (1.5%)</label>
     <label><input id="p5Live" type="checkbox"> Live Stripe Payout (Unchecked = Dry Run)</label>
     <button id="p5ExecuteBtn" onclick="run5Phase()" style="padding:9px 14px;border:none;border-radius:6px;background:#16a34a;color:#fff;font-weight:bold;cursor:pointer">Admin Approve &amp; Execute (Phases 1-4)</button>
@@ -272,7 +273,7 @@ function rowPdfReceipt(r){
 <script>
 async function run5Phase(){
   const k=(document.getElementById("apiKeyInput")||document.querySelector("input[type=password]")||{}).value||localStorage.getItem("wtm_api_key")||"";
-  const body={erpVoucherId:p5Erp.value,coupaInvoiceId:p5Inv.value,poNumber:p5Po.value,creditNoteIds:p5Cn.value?p5Cn.value.split(",").map(x=>x.trim()):[],faceValue:Number(p5Face.value||0),positiveCharges:Number(p5Pos.value||0),creditNoteAmount:Number(p5Neg.value||0),stripeProcessingFee:Number(p5Fee.value||0),treasuryBankFee:Number(p5BankFee.value||0),paymentTerms:p5Terms.value,useInstantPayout:p5Instant.checked,adminApproved:true,adminUser:"Thurman Brown",executeStripePayout:p5Live.checked};
+  const body={erpVoucherId:p5Erp.value,coupaInvoiceId:p5Inv.value,poNumber:p5Po.value,creditNoteIds:p5Cn.value?p5Cn.value.split(",").map(x=>x.trim()):[],faceValue:Number(p5Face.value||0),positiveCharges:Number(p5Pos.value||0),creditNoteAmount:Number(p5Neg.value||0),autoStripeFee:p5AutoStripe.checked,stripeProcessingFee:Number(p5Fee.value||0),treasuryBankFee:Number(p5BankFee.value||0),paymentTerms:p5Terms.value,useInstantPayout:p5Instant.checked,adminApproved:true,adminUser:"Thurman Brown",executeStripePayout:p5Live.checked};
   const r=await fetch("/api/pipeline/execute",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":k},body:JSON.stringify(body)});
   const j=await r.json();p5Out.textContent=JSON.stringify(j,null,2);if(j.coupaInvoiceId)p5OmadRef.value=j.coupaInvoiceId;
 }
