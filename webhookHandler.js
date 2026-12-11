@@ -2,12 +2,14 @@ const crypto = require("crypto");
 const { syncAllSystemsOnTransmission } = require("./systemSync");
 
 function verifyProcessorSignature(rawBody, sigHeader) {
-  const secret = process.env.PROCESSOR_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET || process.env.WTM_API_KEY || "";
-  if (!secret) return true;
+  const secrets = [process.env.PROCESSOR_WEBHOOK_SECRET, process.env.STRIPE_WEBHOOK_SECRET, process.env.WTM_API_KEY].filter(Boolean);
+  if (!secrets.length) return true;
   if (!sigHeader) return false;
-  const expected = crypto.createHmac("sha256", secret).update(rawBody || "").digest("hex");
   const clean = String(sigHeader).replace(/^sha256=/, "");
-  return expected.length === clean.length && crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(clean));
+  return secrets.some(sec => {
+    const exp = crypto.createHmac("sha256", sec).update(rawBody || "").digest("hex");
+    return exp.length === clean.length && crypto.timingSafeEqual(Buffer.from(exp), Buffer.from(clean));
+  });
 }
 
 async function setBusinessFreezeFlag(businessId, flag) {
