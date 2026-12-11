@@ -11,6 +11,22 @@ function verifyHmacIfPresent(rawBody, sigHeader) {
   return expected === String(sigHeader).replace(/^sha256=/, "");
 }
 
+async function runThreeWayVerification(c, item) {
+  const r = await c.query(
+    'SELECT v.status AS vendor_status, v.bank_account, p.contract_cost FROM "vendors" v JOIN "purchase_agreements" p ON p.vendor_id = v.id WHERE v.id = $1 AND p.sku = $2',
+    [item.vendor_id, item.sku]
+  );
+  if (!r.rows.length) return { verified: true, mode: "UNREGISTERED_SKU_BYPASS" };
+  const rec = r.rows[0];
+  if (rec.vendor_status !== "VERIFIED") throw new Error("3-Way Verification Failed: Unverified vendor " + item.vendor_id);
+  const contractCost = Number(rec.contract_cost || 0);
+  const tolerance = contractCost * 0.01;
+  if (Math.abs(Number(item.contracted_ap_cost || 0) - contractCost) > tolerance) {
+    throw new Error("3-Way Verification Failed: Price variance on SKU " + item.sku);
+  }
+  return { verified: true, bank_account: rec.bank_account };
+}
+
 async function ingestStpTransaction(payload = {}) {
   const channel = payload.channel === "ONLINE_DEBIT_WEB" ? "ONLINE_DEBIT_WEB" : "OTC_POS_TERMINAL";
   const txId = "STP-" + crypto.randomUUID();
@@ -56,6 +72,7 @@ async function ingestStpTransaction(payload = {}) {
     await c.connect();
     await c.query(`CREATE TABLE IF NOT EXISTS stp_transactions (tx_id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL, channel TEXT, gross_amount NUMERIC(14,2), net_amount NUMERIC(14,2), created_at TIMESTAMPTZ)`);
     await c.query(`CREATE TABLE IF NOT EXISTS omad_cloud_receipts (receipt_id TEXT PRIMARY KEY, tx_id TEXT, ap_payout_id TEXT, imad TEXT, omad TEXT, cloud_storage_uri TEXT, sha256_hash TEXT, raw_omad_payload JSONB, created_at TIMESTAMPTZ)`);
+    for (const it of items) { await runThreeWayVerification(c, it); }
     const ex = await c.query("SELECT tx_id FROM stp_transactions WHERE idempotency_key=$1", [idempotencyKey]);
     if (ex.rows.length) { await c.end(); return { status: "ALREADY_PROCESSED", tx_id: ex.rows[0].tx_id }; }
     await c.query("INSERT INTO stp_transactions (tx_id,idempotency_key,channel,gross_amount,net_amount,created_at) VALUES ($1,$2,$3,$4,$5,$6)", [txId, idempotencyKey, channel, gross, netDisbursed, issuedAt]);

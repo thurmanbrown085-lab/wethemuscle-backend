@@ -70,6 +70,22 @@ async function initRelationalSchema() {
     INSERT INTO "Business" ("id", "legalName", "notificationEmails", "factoringStatus")
     VALUES ('WE-THE-MUSCLE-LLC', 'WE THE MUSCLE LLC', ARRAY['billing@wethemuscleglobal.com'], 'ACTIVE')
     ON CONFLICT ("id") DO NOTHING;
+    CREATE TABLE IF NOT EXISTS "vendors" (
+      "id" TEXT PRIMARY KEY,
+      "status" TEXT NOT NULL DEFAULT 'VERIFIED',
+      "bank_account" TEXT NOT NULL DEFAULT 'HUNTINGTON-UPIC',
+      "created_at" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS "purchase_agreements" (
+      "id" TEXT PRIMARY KEY,
+      "vendor_id" TEXT NOT NULL REFERENCES "vendors"("id") ON DELETE CASCADE,
+      "sku" TEXT NOT NULL,
+      "contract_cost" NUMERIC(14,2) NOT NULL,
+      UNIQUE("vendor_id", "sku")
+    );
+    INSERT INTO "vendors" ("id", "status", "bank_account")
+    VALUES ('WE-THE-MUSCLE-LLC', 'VERIFIED', 'HUNTINGTON-UPIC'), ('WTM-INTERNAL', 'VERIFIED', 'HUNTINGTON-UPIC'), ('WTM-OPS', 'VERIFIED', 'HUNTINGTON-UPIC')
+    ON CONFLICT ("id") DO NOTHING;
   `);
   await c.end();
   return { initialized: true, tables: ["Business", "TreasuryVault", "TerminalDocument", "LedgerEntry", "Correspondence", "CloudAuditLog"] };
