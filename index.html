@@ -283,6 +283,26 @@ async function attachOmad5(){
   p5Out.textContent=JSON.stringify(await r.json(),null,2);if(typeof loadLedger==="function")loadLedger();if(typeof loadLedger==="function")loadLedger();
 }
 </script>
+
+<section style="margin:18px 0;padding:16px;border:1px solid #2b3545;border-radius:10px;background:#0f172a;color:#f8fafc">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <h3 style="margin:0">Live STP Correspondence &amp; Audit Feed</h3>
+    <button onclick="connectCorrespondenceStream()" style="padding:6px 12px;border:none;border-radius:6px;background:#0284c7;color:#fff;font-weight:bold;cursor:pointer">Connect Live Feed</button>
+  </div>
+  <div id="liveCorrespondenceFeed" style="font-size:13px;line-height:1.5;max-height:220px;overflow-y:auto;background:#020617;padding:10px;border-radius:6px">Click "Connect Live Feed" after entering your API key to stream real-time STP updates without refreshing.</div>
+</section>
+<script>
+let wtmSse=null;
+async function connectCorrespondenceStream(){
+  const k=(document.getElementById("apiKeyInput")||document.querySelector("input[type=password]")||{}).value||localStorage.getItem("wtm_api_key")||"";
+  const box=document.getElementById("liveCorrespondenceFeed");
+  const res=await fetch("/api/correspondence",{headers:{"x-api-key":k}});const data=await res.json();
+  box.innerHTML=(data.items||[]).map(x=>`<div style="padding:6px 0;border-bottom:1px solid #1e293b"><strong>[${x.event_type}]</strong> Ref #${x.reference_id} — ${x.summary} <b>${x.amount_badge||""}</b> <span style="color:#94a3b8">(${x.created_at})</span></div>`).join("")||"No correspondence entries yet.";
+  if(wtmSse)wtmSse.close();
+  wtmSse=new EventSource("/api/correspondence/stream?key="+encodeURIComponent(k));
+  wtmSse.addEventListener("correspondence",e=>{const x=JSON.parse(e.data);box.insertAdjacentHTML("afterbegin",`<div style="padding:6px 0;border-bottom:1px solid #1e293b;color:#4ade80"><strong>[${x.eventType}]</strong> Ref #${x.referenceId} — ${x.summary} <b>${x.amountBadge||""}</b> <span>(${x.createdAt})</span></div>`);});
+}
+</script>
 </body></html>');
   w.document.close();setTimeout(()=>w.print(),300);
 }

@@ -1,3 +1,4 @@
+const { dispatchSystemTrigger } = require("./eventDispatcher");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -66,6 +67,7 @@ async function syncAllSystemsOnTransmission(tx = {}) {
     );
     await c.end();
   }
+  await dispatchSystemTrigger({ eventType: status, referenceId: ref, summaryText: `${tx.category || "TRANSMISSION"} (${po}) -> ${status}`, displayAmount: (net >= 0 ? "+$" : "-$") + Math.abs(net).toFixed(2) }).catch(()=>{});
   return { synced: true, ledgerId, invoiceRef: ref, poNumber: po, erpVoucherId: voucher, status, updatedAt: now };
 }
 
