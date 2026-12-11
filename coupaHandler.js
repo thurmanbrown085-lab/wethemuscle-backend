@@ -53,8 +53,15 @@ async function handleWebRequest(req) {
     if (c) return isXml ? new Response(`<?xml version="1.0" encoding="UTF-8"?><cXML payloadID="${ik}" timestamp="${new Date().toISOString()}"><Response><Status code="200" text="OK">Idempotent Replay</Status></Response></cXML>`, { status: 200, headers: { "Content-Type": "application/xml" } }) : new Response(JSON.stringify({ ...c, idempotentReplay: true }), { status: 200, headers: { "Content-Type": "application/json" } });
     let p = {};
     if (isXml) {
-      const oid = xmlTag(raw, /orderID="([^"]+)"/i) || xmlTag(raw, /invoiceID="([^"]+)"/i), sku = xmlTag(raw, /<SupplierPartID>([^<]+)<\/SupplierPartID>/i), qty = xmlTag(raw, /quantity="([^"]+)"/i), amt = xmlTag(raw, /<Money[^>]*>([0-9.,]+)<\/Money>/i);
-      p = { id: oid || ik, item_id: sku || oid || "coupa-cxml", qty: parseFloat(qty) || 1, amount: parseFloat((amt || "0").replace(/,/g, "")) || 0, routing_matrix: "COUPA_CXML_ORDER" };
+      const isCredit = /purpose="creditMemo"/i.test(raw);
+      const oid = xmlTag(raw, /orderID="([^"]+)"/i) || xmlTag(raw, /invoiceID="([^"]+)"/i);
+      const invRef = xmlTag(raw, /<InvoiceReference[^>]*invoiceID="([^"]+)"/i);
+      const sku = xmlTag(raw, /<SupplierPartID>([^<]+)<\/SupplierPartID>/i);
+      const qty = xmlTag(raw, /quantity="([^"]+)"/i);
+      const amt = xmlTag(raw, /<NetAmount>\s*<Money[^>]*>([-0-9.,]+)<\/Money>/i) || xmlTag(raw, /<Money[^>]*>([-0-9.,]+)<\/Money>/i);
+      let parsedAmt = parseFloat((amt || "0").replace(/,/g, "")) || 0;
+      if (isCredit && parsedAmt > 0) parsedAmt = -Math.abs(parsedAmt);
+      p = { id: oid || ik, invoice_ref: invRef || null, item_id: sku || oid || "coupa-cxml", qty: parseFloat(qty) || 1, amount: parsedAmt, routing_matrix: isCredit ? "COUPA_CXML_CREDIT_MEMO" : "COUPA_CXML_ORDER" };
     } else { try { p = JSON.parse(raw); } catch { p = { rawXml: raw.slice(0, 200) }; } }
     const oltp = await commitOltpTransaction({ idemKey: ik, txId: String(p.id || p.order_id || ik), itemId: String(p.event || p.item_id || "coupa-payload"), qty: Number(p.qty || 1), amount: Number(p.amount || p.total || 0), routingMatrix: p.routing_matrix || "COUPA_AUTO_ORDER", source: isXml ? "coupa-cxml" : "coupa-webhook" });
     const resObj = { status: "Processed", format: isXml ? "cXML" : "JSON", parsed: p, idempotencyKey: ik, oltp, timestamp: new Date().toISOString() };
