@@ -2,7 +2,7 @@ async function initRelationalSchema() {
   if (!process.env.DATABASE_URL) return { skipped: true };
   const { Client } = require("pg");
   const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-  await c.connect();
+  await c.connect();await c.query("CREATE TABLE IF NOT EXISTS wtm_master_register (invoice_ref TEXT PRIMARY KEY,po_number TEXT,erp_voucher_id TEXT,party TEXT,category TEXT,terms TEXT,gross_amount NUMERIC(14,2),total_fees NUMERIC(14,2),net_amount NUMERIC(14,2),status TEXT,metadata_json JSONB,updated_at TIMESTAMPTZ)");
   await c.query(`
     CREATE TABLE IF NOT EXISTS "Business" (
       "id" TEXT PRIMARY KEY,

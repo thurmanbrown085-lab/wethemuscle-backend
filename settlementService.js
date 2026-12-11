@@ -8,7 +8,7 @@ async function processFactoringSettlement({ invoiceId, businessId = "WE-THE-MUSC
   if (process.env.DATABASE_URL) {
     const { Client } = require("pg");
     const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-    await c.connect();
+    await c.connect();await c.query("CREATE TABLE IF NOT EXISTS wtm_master_register (invoice_ref TEXT PRIMARY KEY,po_number TEXT,erp_voucher_id TEXT,party TEXT,category TEXT,terms TEXT,gross_amount NUMERIC(14,2),total_fees NUMERIC(14,2),net_amount NUMERIC(14,2),status TEXT,metadata_json JSONB,updated_at TIMESTAMPTZ)");
     const r = await c.query("SELECT gross_amount, total_fees, net_amount, metadata_json FROM wtm_master_register WHERE invoice_ref = $1", [invoiceId]);
     if (r.rows.length) {
       advanceCents = Math.round(Number(r.rows[0].gross_amount || 0) * 100);
