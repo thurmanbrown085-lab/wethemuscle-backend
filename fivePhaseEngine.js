@@ -78,7 +78,7 @@ async function executeFivePhase(b = {}) {
   let stripePayout = { status: "QUEUED_DRY_RUN", mode: b.useInstantPayout ? "instant" : "standard", id: null };
   if (b.executeStripePayout && process.env.STRIPE_SECRET_KEY) {
     const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
-    const po = await stripe.payouts.create({
+    let po;try{po=await stripe.payouts.create({
       amount: Math.round(calc.exactBankDeposit * 100),
       currency: "usd",
       method: b.useInstantPayout ? "instant" : "standard",
@@ -89,7 +89,7 @@ async function executeFivePhase(b = {}) {
         Credit_Note_IDs: creditNoteIds.join(",") || "NONE",
         Idempotency_Key: idempotencyKey
       }
-    }, { idempotencyKey });
+    },{idempotencyKey});}catch(err){if(b.useInstantPayout&&String(err.message||"").includes("Instant Payouts")){po=await stripe.payouts.create({amount:Math.round(calc.exactBankDeposit*100),currency:"usd",method:"standard",metadata:{ERP_Voucher_ID:erpVoucherId,Coupa_Invoice_ID:coupaInvoiceId,PO_Number:poNumber,Credit_Note_IDs:creditNoteIds.join(",")||"NONE",Idempotency_Key:idempotencyKey}},{idempotencyKey:idempotencyKey+"-std"});}else{throw err;}}
     stripePayout = { status: po.status, mode: po.method, id: po.id, arrivalDate: po.arrival_date };
   }
 
