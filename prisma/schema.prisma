@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id                  String             @id @default(uuid())
+  legalName           String
+  notificationEmails  String[]
+  factoringStatus     String             @default("ACTIVE")
+  createdAt           DateTime           @default(now())
+  treasuryVault       TreasuryVault?
+  documents           TerminalDocument[]
+  ledgerEntries       LedgerEntry[]
+  correspondence      Correspondence[]
+  auditLogs           CloudAuditLog[]
+}
+
+model TreasuryVault {
+  id                         String   @id @default(uuid())
+  businessId                 String   @unique
+  business                   Business @relation(fields: [businessId], references: [id])
+  upicRoutingNumberEncrypted String
+  upicAccountNumberEncrypted String
+  debitWhitelistedBankToken  String
+  verifiedDebitCardToken     String?
+  updatedAt                  DateTime @updatedAt
+}
+
+model TerminalDocument {
+  id                String   @id @default(uuid())
+  businessId        String
+  business          Business @relation(fields: [businessId], references: [id])
+  intakeChannel     String
+  terminalDirection String
+  docType           String
+  storageKey        String
+  documentHash      String   @unique
+  poNumber          String?
+  invoiceNumber     String?
+  packageTrackingId String?
+  totalCents        Int?
+  matchStatus       String   @default("EXTRACTED")
+  createdAt         DateTime @default(now())
+}
+
+model LedgerEntry {
+  id            String   @id @default(uuid())
+  businessId    String
+  business      Business @relation(fields: [businessId], references: [id])
+  invoiceId     String
+  transferId    String   @unique
+  direction     String
+  amountCents   Int
+  status        String
+  returnCode    String?
+  createdAt     DateTime @default(now())
+}
+
+model Correspondence {
+  id          String   @id @default(uuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  auditId     String
+  referenceId String
+  channel     String
+  summary     String
+  amountBadge String?
+  previewUrl  String?
+  createdAt   DateTime @default(now())
+}
+
+model CloudAuditLog {
+  id            String   @id @default(uuid())
+  businessId    String
+  business      Business @relation(fields: [businessId], references: [id])
+  eventType     String
+  referenceId   String
+  summaryText   String
+  displayAmount String?
+  attachmentKey String?
+  createdAt     DateTime @default(now())
+}
