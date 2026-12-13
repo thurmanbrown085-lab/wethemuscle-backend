@@ -33,22 +33,33 @@ function buildPain001(p) {
   </PmtId>
   <PmtTpInf>
     <SvcLvl>
-      <Cd>${esc(p.sameDay ? "SDVA" : (p.svcLvl || "NURG"))}</Cd>
+      <Cd>${esc(p.wire ? "URGP" : (p.sameDay ? "SDVA" : (p.svcLvl || "NURG")))}</Cd>
     </SvcLvl>
     <LclInstrm>
-      <Cd>${esc(p.lclInstrm || "CCD")}</Cd>
+      <Cd>${esc(p.wire ? "FEDWIRE" : (p.lclInstrm || "CCD"))}</Cd>
     </LclInstrm>
   </PmtTpInf>
   <Amt>
     <InstdAmt Ccy="USD">${Number(p.amount || 0).toFixed(2)}</InstdAmt>
   </Amt>
+  <CdtrAgt>
+    <FinInstnId><ClrSysMmbId><MmbId>${esc(p.routingNumber)}</MmbId></ClrSysMmbId></FinInstnId>
+  </CdtrAgt>
   <Cdtr>
     <Nm>${esc(p.beneficiaryName || "BENEFICIARY")}</Nm>
+    <PstlAdr>
+      <StrtNm>${esc(p.beneficiaryStreet || "ADDRESS REQUIRED")}</StrtNm>
+      <PstCd>${esc(p.beneficiaryZip || "00000")}</PstCd>
+      <TwnNm>${esc(p.beneficiaryCity || "CITY")}</TwnNm>
+      <CtrySubDvsn>${esc(p.beneficiaryState || "MI")}</CtrySubDvsn>
+      <Ctry>${esc(p.beneficiaryCountry || "US")}</Ctry>
+    </PstlAdr>
   </Cdtr>
   <CdtrAcct>
     <Id><Othr><Id>${esc(p.beneficiaryAcct || "0000000000")}</Id></Othr></Id>
   </CdtrAcct>
   <RmtInf>
+    <Ustrd>${ustrd}</Ustrd>
     <Strd>
       <RfrdDocInf>
         <Tp><CdOrPrtry><Cd>CINV</Cd></CdOrPrtry></Tp>
