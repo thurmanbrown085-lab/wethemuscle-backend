@@ -25,7 +25,7 @@ function buildPain001(p) {
       <PmtInfId>${id}-PMT</PmtInfId><PmtMtd>TRF</PmtMtd>
       <Dbtr><Nm>WE THE MUSCLE LLC</Nm></Dbtr>
       <DbtrAcct><Id><Othr><Id>${esc(p.debtorAcct || process.env.WTM_DEBTOR_ACCT || "0000000000")}</Id></Othr></Id></DbtrAcct>
-      <DbtrAgt><FinInstnId><ClrSysMmbId><MmbId>${esc(p.debtorRouting || process.env.WTM_DEBTOR_ABA || "072403473")}</MmbId></ClrSysMmbId></FinInstnId></DbtrAgt>
+      <DbtrAgt><FinInstnId><ClrSysMmbId><MmbId>${esc(p.debtorRouting || (p.wire ? (process.env.WTM_WIRE_ABA || "044000024") : (process.env.WTM_DEBTOR_ABA || "072403473")))}</MmbId></ClrSysMmbId></FinInstnId></DbtrAgt>
       <CdtTrfTxInf>
   <PmtId>
     <InstrId>${esc(p.instrId || ("SPLIT-" + new Date().toISOString().slice(0,10).replace(/-/g,"") + "-001-LEG1"))}</InstrId>
@@ -43,7 +43,7 @@ function buildPain001(p) {
     <InstdAmt Ccy="USD">${Number(p.amount || 0).toFixed(2)}</InstdAmt>
   </Amt>
   <CdtrAgt>
-    <FinInstnId><ClrSysMmbId><MmbId>${esc(p.routingNumber)}</MmbId></ClrSysMmbId></FinInstnId>
+    <FinInstnId><ClrSysMmbId><MmbId>${esc(p.routingNumber || (p.wire ? "044000024" : "072403473"))}</MmbId></ClrSysMmbId></FinInstnId>
   </CdtrAgt>
   <Cdtr>
     <Nm>${esc(p.beneficiaryName || "BENEFICIARY")}</Nm>
