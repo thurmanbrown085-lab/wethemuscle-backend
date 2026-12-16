@@ -1,3 +1,4 @@
+const tpsEngine = require("./tpsThirdPartyEngine");
 const { ingestTerminalDocument } = require("./documentIngestionService");
 const { initRelationalSchema } = require("./dbSchemaInit");
 initRelationalSchema().catch(e=>console.error("[SCHEMA]",e.message));
@@ -40,4 +41,70 @@ app.get("/api/vault",guard,async(req,res)=>{try{if(!process.env.DATABASE_URL)ret
 app.post("/api/documents/ingest",guard,async(req,res)=>{try{const b=req.body||{};const buf=b.fileBase64?Buffer.from(b.fileBase64,"base64"):Buffer.from(b.rawText||"","utf8");return res.status(200).json(await ingestTerminalDocument({fileBuffer:buf,mimeType:b.mimeType||"application/pdf",fileName:b.fileName||"document.pdf",rawText:b.rawText||"",businessId:b.businessId||"WE-THE-MUSCLE-LLC",terminalDirection:b.terminalDirection||"INBOUND",intakeChannel:b.intakeChannel||"API",executeLive:Boolean(b.executeLive)}));}catch(e){return res.status(400).json({success:false,error:e.message});}});
 app.get("/api/documents/:id/signed-preview",guard,async(req,res)=>{try{if(!process.env.DATABASE_URL)return res.status(404).json({success:false,error:"No DB"});const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();const q=await c.query("SELECT id,docType,poNumber,invoiceNumber,packageTrackingId,totalCents,matchStatus,createdAt FROM \"TerminalDocument\" WHERE id=$1",[req.params.id]);await c.end();return q.rows.length?res.status(200).json({success:true,expiresInSeconds:300,document:q.rows[0]}):res.status(404).json({success:false,error:"Not found"});}catch(e){return res.status(500).json({success:false,error:e.message});}});
 app.get("/api/schema/status",guard,async(req,res)=>{try{return res.status(200).json(await initRelationalSchema());}catch(e){return res.status(500).json({success:false,error:e.message});}});
-app.get("/api/ledger",guard,async(req,res)=>{try{if(!process.env.DATABASE_URL)return res.status(200).json({success:true,records:mem});const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();await c.query("CREATE TABLE IF NOT EXISTS wtm_portal_ledger (id TEXT PRIMARY KEY,ingested_at TIMESTAMPTZ,category TEXT,reference TEXT,po_number TEXT,party TEXT,terms TEXT,gross_amount NUMERIC,total_fees NUMERIC,net_capital NUMERIC)");const r=await c.query("SELECT * FROM wtm_portal_ledger ORDER BY ingested_at DESC LIMIT 100");await c.end();return res.status(200).json({success:true,records:r.rows.map(x=>({ingestedAt:new Date(x.ingested_at).toISOString(),category:x.category,reference:x.reference,poNumber:x.po_number,party:x.party,terms:x.terms,grossAmount:Number(x.gross_amount),totalFees:Number(x.total_fees),netCapital:Number(x.net_capital)}))})}catch(e){return res.status(500).json({success:false,error:e.message})}});app.get("/api/cron/daily-backup",async(req,res)=>{const sec=process.env.CRON_SECRET,tok=req.headers["x-cron-secret"]||req.query.secret;if(sec&&tok!==sec)return res.status(401).json({success:false,error:"Unauthorized cron"});try{let rows=mem;if(process.env.DATABASE_URL){const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();const r=await c.query("SELECT * FROM wtm_portal_ledger ORDER BY ingested_at DESC LIMIT 1000");await c.end();rows=r.rows.map(x=>({ingestedAt:new Date(x.ingested_at).toISOString(),category:x.category,reference:x.reference,poNumber:x.po_number,party:x.party,terms:x.terms,grossAmount:Number(x.gross_amount),totalFees:Number(x.total_fees),netCapital:Number(x.net_capital)}));}const tot=rows.reduce((a,r)=>({gross:a.gross+r.grossAmount,fees:a.fees+r.totalFees,net:a.net+r.netCapital,neg:a.neg+(r.grossAmount<0?r.grossAmount:0)}),{gross:0,fees:0,net:0,neg:0});const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;const csv="Time,Type,Reference,PO,Party,Terms,Gross,Fees,NetCapital\n"+rows.map(r=>[r.ingestedAt,r.category,r.reference,r.poNumber,r.party,r.terms,r.grossAmount,r.totalFees,r.netCapital].map(q).join(",")).join("\n");let emailed=false;if(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASS){const nm=require("nodemailer"),tr=nm.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:false,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});await tr.sendMail({from:process.env.SMTP_USER,to:process.env.BACKUP_EMAIL||process.env.SMTP_USER,subject:"WTM Daily Ledger Backup - "+new Date().toISOString().slice(0,10),text:`Gross: ${tot.gross.toFixed(2)} | Fees: ${tot.fees.toFixed(2)} | Net Capital: ${tot.net.toFixed(2)}`,attachments:[{filename:"wtm-daily-backup.csv",content:csv}]});emailed=true;}return res.status(200).json({success:true,emailed,count:rows.length,totals:tot,csv});}catch(e){return res.status(500).json({success:false,error:e.message})}});app.get("/api/export-csv",guard,async(req,res)=>{try{let rows=mem;if(process.env.DATABASE_URL){const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();const r=await c.query("SELECT * FROM wtm_portal_ledger ORDER BY ingested_at DESC LIMIT 1000");await c.end();rows=r.rows.map(x=>({ingestedAt:new Date(x.ingested_at).toISOString(),category:x.category,reference:x.reference,poNumber:x.po_number,party:x.party,terms:x.terms,grossAmount:Number(x.gross_amount),totalFees:Number(x.total_fees),netCapital:Number(x.net_capital)}));}const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;res.setHeader("Content-Type","text/csv");res.setHeader("Content-Disposition","attachment; filename=wtm-ledger.csv");return res.send("Time,Type,Reference,PO,Party,Terms,Gross,Fees,NetCapital\n"+rows.map(r=>[r.ingestedAt,r.category,r.reference,r.poNumber,r.party,r.terms,r.grossAmount,r.totalFees,r.netCapital].map(q).join(",")).join("\n"));}catch(e){return res.status(500).json({success:false,error:e.message})}});const multer=require("multer"),upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024}});app.post("/api/scan-sku",guard,upload.single("photo"),(req,res)=>require("./scanHandler").handleScanUpload(req,res,{handleWebRequest,saveRec}));mountSafetyRoutes(app,guard,{coupa_gateway:async(p,ik)=>{const r=await handleWebRequest(new Request(p.url,{method:p.method||"POST",headers:{"Content-Type":"application/json","x-idempotency-key":ik||"replay-"+Date.now()},body:p.method==="GET"?undefined:p.body}));return r.json()},stripe_settlement:async(p)=>{const st=require("stripe")(process.env.STRIPE_SECRET_KEY);return st.paymentIntents.create(p)}});setInterval(()=>runCoupaSync().catch(e=>console.error(e.message)),15*60*1000);app.listen(PORT,HOST,()=>console.log("WTM Unified Gateway on "+HOST+":"+PORT));
+app.get("/api/ledger",guard,async(req,res)=>{try{if(!process.env.DATABASE_URL)return res.status(200).json({success:true,records:mem});const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();await c.query("CREATE TABLE IF NOT EXISTS wtm_portal_ledger (id TEXT PRIMARY KEY,ingested_at TIMESTAMPTZ,category TEXT,reference TEXT,po_number TEXT,party TEXT,terms TEXT,gross_amount NUMERIC,total_fees NUMERIC,net_capital NUMERIC)");const r=await c.query("SELECT * FROM wtm_portal_ledger ORDER BY ingested_at DESC LIMIT 100");await c.end();return res.status(200).json({success:true,records:r.rows.map(x=>({ingestedAt:new Date(x.ingested_at).toISOString(),category:x.category,reference:x.reference,poNumber:x.po_number,party:x.party,terms:x.terms,grossAmount:Number(x.gross_amount),totalFees:Number(x.total_fees),netCapital:Number(x.net_capital)}))})}catch(e){return res.status(500).json({success:false,error:e.message})}});app.get("/api/cron/daily-backup",async(req,res)=>{const sec=process.env.CRON_SECRET,tok=req.headers["x-cron-secret"]||req.query.secret;if(sec&&tok!==sec)return res.status(401).json({success:false,error:"Unauthorized cron"});try{let rows=mem;if(process.env.DATABASE_URL){const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();const r=await c.query("SELECT * FROM wtm_portal_ledger ORDER BY ingested_at DESC LIMIT 1000");await c.end();rows=r.rows.map(x=>({ingestedAt:new Date(x.ingested_at).toISOString(),category:x.category,reference:x.reference,poNumber:x.po_number,party:x.party,terms:x.terms,grossAmount:Number(x.gross_amount),totalFees:Number(x.total_fees),netCapital:Number(x.net_capital)}));}const tot=rows.reduce((a,r)=>({gross:a.gross+r.grossAmount,fees:a.fees+r.totalFees,net:a.net+r.netCapital,neg:a.neg+(r.grossAmount<0?r.grossAmount:0)}),{gross:0,fees:0,net:0,neg:0});const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;const csv="Time,Type,Reference,PO,Party,Terms,Gross,Fees,NetCapital\n"+rows.map(r=>[r.ingestedAt,r.category,r.reference,r.poNumber,r.party,r.terms,r.grossAmount,r.totalFees,r.netCapital].map(q).join(",")).join("\n");let emailed=false;if(process.env.SMTP_HOST&&process.env.SMTP_USER&&process.env.SMTP_PASS){const nm=require("nodemailer"),tr=nm.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:false,auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}});await tr.sendMail({from:process.env.SMTP_USER,to:process.env.BACKUP_EMAIL||process.env.SMTP_USER,subject:"WTM Daily Ledger Backup - "+new Date().toISOString().slice(0,10),text:`Gross: ${tot.gross.toFixed(2)} | Fees: ${tot.fees.toFixed(2)} | Net Capital: ${tot.net.toFixed(2)}`,attachments:[{filename:"wtm-daily-backup.csv",content:csv}]});emailed=true;}return res.status(200).json({success:true,emailed,count:rows.length,totals:tot,csv});}catch(e){return res.status(500).json({success:false,error:e.message})}});app.get("/api/export-csv",guard,async(req,res)=>{try{let rows=mem;if(process.env.DATABASE_URL){const{Client}=require("pg"),c=new Client({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:false}});await c.connect();const r=await c.query("SELECT * FROM wtm_portal_ledger ORDER BY ingested_at DESC LIMIT 1000");await c.end();rows=r.rows.map(x=>({ingestedAt:new Date(x.ingested_at).toISOString(),category:x.category,reference:x.reference,poNumber:x.po_number,party:x.party,terms:x.terms,grossAmount:Number(x.gross_amount),totalFees:Number(x.total_fees),netCapital:Number(x.net_capital)}));}const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;res.setHeader("Content-Type","text/csv");res.setHeader("Content-Disposition","attachment; filename=wtm-ledger.csv");return res.send("Time,Type,Reference,PO,Party,Terms,Gross,Fees,NetCapital\n"+rows.map(r=>[r.ingestedAt,r.category,r.reference,r.poNumber,r.party,r.terms,r.grossAmount,r.totalFees,r.netCapital].map(q).join(",")).join("\n"));}catch(e){return res.status(500).json({success:false,error:e.message})}});const multer=require("multer"),upload=multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024}});app.post("/api/scan-sku",guard,upload.single("photo"),(req,res)=>require("./scanHandler").handleScanUpload(req,res,{handleWebRequest,saveRec}));mountSafetyRoutes(app,guard,{coupa_gateway:async(p,ik)=>{const r=await handleWebRequest(new Request(p.url,{method:p.method||"POST",headers:{"Content-Type":"application/json","x-idempotency-key":ik||"replay-"+Date.now()},body:p.method==="GET"?undefined:p.body}));return r.json()},stripe_settlement:async(p)=>{const st=require("stripe")(process.env.STRIPE_SECRET_KEY);return st.paymentIntents.create(p)}});setInterval(()=>runCoupaSync().catch(e=>console.error(e.message)),15*60*1000);
+app.post("/api/tps/clients", requireApiKey, async (req, res) => {
+  try {
+    await tpsEngine.initTpsTables(pool);
+    const c = tpsEngine.validateClientOnboarding(req.body || {});
+    await pool.query(`
+      INSERT INTO wtm_tps_clients (
+        client_id, legal_name, nacha_company_name, nacha_company_id, ein,
+        articles_verified, beneficial_owners, kyb_status, ofac_status,
+        msa_signed, nacha_addendum_signed, sandbox_approved,
+        settlement_routing, settlement_account,
+        daily_exposure_cap, multiday_exposure_cap, monthly_volume_cap,
+        return_fee_usd, unauthorized_return_fee_usd
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+      ON CONFLICT (client_id) DO UPDATE SET
+        kyb_status = EXCLUDED.kyb_status,
+        ofac_status = EXCLUDED.ofac_status,
+        msa_signed = EXCLUDED.msa_signed,
+        nacha_addendum_signed = EXCLUDED.nacha_addendum_signed,
+        sandbox_approved = EXCLUDED.sandbox_approved,
+        daily_exposure_cap = EXCLUDED.daily_exposure_cap,
+        multiday_exposure_cap = EXCLUDED.multiday_exposure_cap,
+        monthly_volume_cap = EXCLUDED.monthly_volume_cap
+    `, [
+      c.clientId, c.legalName, c.nachaCompanyName, c.nachaCompanyId, c.ein,
+      c.articlesVerified, JSON.stringify(c.beneficialOwners), c.kybStatus, c.ofacStatus,
+      c.msaSigned, c.nachaAddendumSigned, c.sandboxApproved,
+      c.settlementRouting, c.settlementAccount,
+      c.dailyExposureCap, c.multidayExposureCap, c.monthlyVolumeCap,
+      c.returnFeeUsd, c.unauthorizedReturnFeeUsd
+    ]);
+    res.json({ success: true, client: c, cutoffStatus: tpsEngine.getEasternTimeInfo() });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post("/api/tps/evaluate-batch", requireApiKey, async (req, res) => {
+  try {
+    await tpsEngine.initTpsTables(pool);
+    const { clientId, batchId, batchMode = "LIVE", secCode = "CCD", totalCredit = 0, totalDebit = 0, entryCount = 1, isNestedTps = false } = req.body || {};
+    const cRes = await pool.query("SELECT * FROM wtm_tps_clients WHERE client_id = $1", [clientId]);
+    if (!cRes.rows.length) return res.status(404).json({ error: "TPS_CLIENT_NOT_FOUND" });
+    const client = cRes.rows[0];
+    const rollRes = await pool.query(`
+      SELECT
+        COALESCE(SUM(CASE WHEN created_at >= NOW() - INTERVAL '1 day' THEN total_credit + total_debit ELSE 0 END), 0) AS daily_total,
+        COALESCE(SUM(CASE WHEN created_at >= NOW() - INTERVAL '3 days' THEN total_credit + total_debit ELSE 0 END), 0) AS multiday_total,
+        COALESCE(SUM(CASE WHEN created_at >= NOW() - INTERVAL '30 days' THEN total_credit + total_debit ELSE 0 END), 0) AS monthly_total
+      FROM wtm_tps_batches WHERE client_id = $1 AND status LIKE 'APPROVED%'
+    `, [clientId]);
+    const r = rollRes.rows[0];
+    const evalRes = tpsEngine.evaluateBatchCompliance(client, { batchMode, secCode, totalCredit, totalDebit, isNestedTps }, {
+      dailyTotal: r.daily_total, multidayTotal: r.multiday_total, monthlyTotal: r.monthly_total
+    });
+    const bId = batchId || `BATCH-${Date.now()}`;
+    await pool.query(`
+      INSERT INTO wtm_tps_batches (batch_id, client_id, batch_mode, sec_code, total_debit, total_credit, entry_count, settlement_window, status, hold_reason)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    `, [bId, clientId, batchMode, secCode, totalDebit, totalCredit, entryCount, evalRes.cutoff?.windowType || "HELD", evalRes.status, evalRes.holdReason]);
+    res.json({ batchId: bId, ...evalRes });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.listen(PORT,HOST,()=>console.log("WTM Unified Gateway on "+HOST+":"+PORT));
