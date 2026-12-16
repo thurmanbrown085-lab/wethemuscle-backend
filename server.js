@@ -1,3 +1,4 @@
+const nachaTranslator = require("./nachaTranslator");
 const tpsEngine = require("./tpsThirdPartyEngine");
 const { ingestTerminalDocument } = require("./documentIngestionService");
 const { initRelationalSchema } = require("./dbSchemaInit");
@@ -102,6 +103,106 @@ app.post("/api/tps/evaluate-batch", requireApiKey, async (req, res) => {
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
     `, [bId, clientId, batchMode, secCode, totalDebit, totalCredit, entryCount, evalRes.cutoff?.windowType || "HELD", evalRes.status, evalRes.holdReason]);
     res.json({ batchId: bId, ...evalRes });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+
+app.post("/api/tps/map-erp", requireApiKey, (req, res) => {
+  try {
+    const { erpRecords = [], fieldMap = {}, defaultDirection = "CREDIT" } = req.body || {};
+    if (!Array.isArray(erpRecords) || !erpRecords.length) {
+      return res.status(400).json({ error: "ERP_RECORDS_REQUIRED" });
+    }
+    const entries = erpRecords.map((row, idx) => {
+      const routing = String(row[fieldMap.routing || "routingNumber"] || row.routing || "").replace(/\D/g, "").padStart(9, "0");
+      const account = String(row[fieldMap.account || "accountNumber"] || row.account || "").trim();
+      const amount = Number(row[fieldMap.amount || "amount"] ?? 0);
+      const receiverName = String(row[fieldMap.name || "vendorName"] || row.customerName || row.name || `COUNTERPARTY_${idx + 1}`).trim();
+      const receiverId = String(row[fieldMap.reference || "invoiceNumber"] || row.id || `INV-${idx + 1}`).trim();
+      const dir = String(row[fieldMap.direction || "direction"] || defaultDirection).toUpperCase();
+      if (routing.length !== 9 || !account) {
+        throw new Error(`ERP_ROW_${idx + 1}_INVALID: Valid 9-digit routing and account number required.`);
+      }
+      return { routing, account, amount, receiverName, receiverId, isDebit: dir === "DEBIT" };
+    });
+    res.json({ success: true, mappedCount: entries.length, entries });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post("/api/tps/generate-nacha", requireApiKey, async (req, res) => {
+  try {
+    await tpsEngine.initTpsTables(pool);
+    const {
+      clientId,
+      batchMode = "PRENOTE_000",
+      secCode = "CCD",
+      pain001Xml,
+      entries: rawEntries = [],
+      companyEntryDescription = "SETTLEMENT",
+      fileIdModifier = "A"
+    } = req.body || {};
+
+    const cRes = await pool.query("SELECT * FROM wtm_tps_clients WHERE client_id = $1", [clientId]);
+    if (!cRes.rows.length) return res.status(404).json({ error: "TPS_CLIENT_NOT_FOUND" });
+    const client = cRes.rows[0];
+
+    let parsedEntries = pain001Xml ? nachaTranslator.parsePain001Entries(pain001Xml) : [...rawEntries];
+    if (!parsedEntries.length) {
+      parsedEntries = [{
+        routing: client.settlement_routing,
+        account: client.settlement_account,
+        amount: batchMode === "TEST_001" ? 0.01 : 0.00,
+        receiverName: client.legal_name,
+        receiverId: batchMode === "TEST_001" ? "TEST001" : "PRENOTE000",
+        prenote: batchMode === "PRENOTE_000",
+        isDebit: false
+      }];
+    } else if (batchMode === "PRENOTE_000") {
+      parsedEntries = parsedEntries.map(e => ({ ...e, amount: 0.00, prenote: true }));
+    } else if (batchMode === "TEST_001") {
+      parsedEntries = parsedEntries.map(e => ({ ...e, amount: 0.01, prenote: false }));
+    }
+
+    const totalCredit = parsedEntries.filter(e => !e.isDebit).reduce((acc, e) => acc + Number(e.amount || 0), 0);
+    const totalDebit = parsedEntries.filter(e => e.isDebit).reduce((acc, e) => acc + Number(e.amount || 0), 0);
+
+    const rollRes = await pool.query(`
+      SELECT
+        COALESCE(SUM(CASE WHEN created_at >= NOW() - INTERVAL '1 day' THEN total_credit + total_debit ELSE 0 END), 0) AS daily_total,
+        COALESCE(SUM(CASE WHEN created_at >= NOW() - INTERVAL '3 days' THEN total_credit + total_debit ELSE 0 END), 0) AS multiday_total,
+        COALESCE(SUM(CASE WHEN created_at >= NOW() - INTERVAL '30 days' THEN total_credit + total_debit ELSE 0 END), 0) AS monthly_total
+      FROM wtm_tps_batches WHERE client_id = $1 AND status LIKE 'APPROVED%'
+    `, [clientId]);
+    const r = rollRes.rows[0];
+
+    const compliance = tpsEngine.evaluateBatchCompliance(client, { batchMode, secCode, totalCredit, totalDebit }, {
+      dailyTotal: r.daily_total, multidayTotal: r.multiday_total, monthlyTotal: r.monthly_total
+    });
+
+    const bId = `NACHA-${client.nacha_company_id}-${Date.now()}`;
+    await pool.query(`
+      INSERT INTO wtm_tps_batches (batch_id, client_id, batch_mode, sec_code, total_debit, total_credit, entry_count, settlement_window, status, hold_reason)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    `, [bId, clientId, batchMode, secCode, totalDebit, totalCredit, parsedEntries.length, compliance.cutoff?.windowType || "HELD", compliance.status, compliance.holdReason]);
+
+    if (!compliance.approved) {
+      return res.status(403).json({ batchId: bId, ...compliance });
+    }
+
+    const nacha = nachaTranslator.buildNachaTpsFile({
+      clientCompanyName: client.nacha_company_name,
+      clientCompanyId: client.nacha_company_id,
+      secCode,
+      companyEntryDescription,
+      fileIdModifier,
+      entries: parsedEntries
+    });
+
+    res.json({ success: true, batchId: bId, compliance, nacha });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
