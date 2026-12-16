@@ -41,9 +41,9 @@ async function initTpsTables(pool) {
       sandbox_approved BOOLEAN NOT NULL DEFAULT FALSE,
       settlement_routing VARCHAR(9) NOT NULL,
       settlement_account TEXT NOT NULL,
-      daily_exposure_cap NUMERIC(14,2) NOT NULL DEFAULT 5000.00,
-      multiday_exposure_cap NUMERIC(14,2) NOT NULL DEFAULT 15000.00,
-      monthly_volume_cap NUMERIC(14,2) NOT NULL DEFAULT 50000.00,
+      daily_exposure_cap NUMERIC(14,2) NOT NULL DEFAULT 25000.00,
+      multiday_exposure_cap NUMERIC(14,2) NOT NULL DEFAULT 75000.00,
+      monthly_volume_cap NUMERIC(14,2) NOT NULL DEFAULT 500000.00,
       return_fee_usd NUMERIC(8,2) NOT NULL DEFAULT 15.00,
       unauthorized_return_fee_usd NUMERIC(8,2) NOT NULL DEFAULT 35.00,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -94,9 +94,9 @@ function validateClientOnboarding(input) {
     sandboxApproved: Boolean(input.sandboxApproved),
     settlementRouting: String(input.settlementRouting || "").replace(/\D/g, ""),
     settlementAccount: String(input.settlementAccount || "").trim(),
-    dailyExposureCap: Number(input.dailyExposureCap ?? 5000),
-    multidayExposureCap: Number(input.multidayExposureCap ?? 15000),
-    monthlyVolumeCap: Number(input.monthlyVolumeCap ?? 50000),
+    dailyExposureCap: Number(input.dailyExposureCap ?? 25000),
+    multidayExposureCap: Number(input.multidayExposureCap ?? 75000),
+    monthlyVolumeCap: Number(input.monthlyVolumeCap ?? 500000),
     returnFeeUsd: Number(input.returnFeeUsd ?? 15),
     unauthorizedReturnFeeUsd: Number(input.unauthorizedReturnFeeUsd ?? 35)
   };
